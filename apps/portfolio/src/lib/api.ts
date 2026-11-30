@@ -5,6 +5,12 @@ import type {
   PortfolioProject,
   PortfolioPage,
   PortfolioVersion,
+  PortfolioMediaFile,
+  PortfolioAnalyticsRow,
+} from "@portfolio/contracts";
+export type {
+  PortfolioMediaFile,
+  PortfolioAnalyticsRow,
 } from "@portfolio/contracts";
 export interface PublicPortfolio {
   profile: PortfolioProfile;
@@ -17,20 +23,6 @@ export interface AdminSession {
   csrf: string;
   configured?: boolean;
   role?: "owner" | "editor" | null;
-}
-export interface PortfolioMediaFile {
-  id: string;
-  url: string;
-  type: string;
-  size: number;
-  updatedAt: string;
-}
-export interface PortfolioAnalyticsRow {
-  day: string;
-  page: string;
-  event: "view" | "outbound" | "contact";
-  referrerHost: string;
-  count: number;
 }
 export class ApiError extends Error {
   constructor(
@@ -125,11 +117,12 @@ export const api = {
       },
     ),
   media: () => request<PortfolioMediaFile[]>("/api/admin/media"),
-  uploadMedia: (file: File) => {
+  uploadMedia: (file: File, csrf: string) => {
     const body = new FormData();
     body.set("image", file);
     return request<PortfolioMediaFile>("/api/admin/media", {
       method: "POST",
+      headers: { "X-CSRF-Token": csrf },
       body,
     });
   },

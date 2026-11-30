@@ -198,7 +198,8 @@ export function SectionEditor({
                 <label>
                   Image URL
                   <input
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     list={`media-${section.id}`}
                     maxLength={2000}
                     value={section.image ?? ""}
@@ -244,7 +245,8 @@ export function SectionEditor({
                     <label>
                       Image URL
                       <input
-                        type="url"
+                        type="text"
+                        inputMode="url"
                         list={`media-${section.id}`}
                         maxLength={2000}
                         value={image.url}

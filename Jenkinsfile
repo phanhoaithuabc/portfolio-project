@@ -36,8 +36,9 @@ pipeline {
           steps {
             sh 'node scripts/validate-deployments.mjs'
             sh 'node ci/validate-sqlite.mjs'
-            sh 'for root in infra/aws infra/aws-media infra/azure infra/gcp infra/modules; do terraform fmt -check -recursive "$root"; done'
-            sh 'for root in aws aws-media azure gcp; do terraform -chdir=infra/$root init -backend=false -input=false && terraform -chdir=infra/$root validate; done'
+            sh 'for root in infra/aws infra/aws-media infra/aws-state infra/azure infra/gcp infra/modules; do terraform fmt -check -recursive "$root" || exit 1; done'
+            sh 'for root in aws aws-media aws-state azure gcp; do terraform -chdir=infra/$root init -backend=false -input=false && terraform -chdir=infra/$root validate || exit 1; done'
+            sh 'terraform -chdir=infra/aws-state test -no-color'
           }
         }
         stage('Build images') {

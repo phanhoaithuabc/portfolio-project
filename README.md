@@ -40,6 +40,8 @@ The root Dockerfile builds the portfolio API image; `apps/portfolio/Dockerfile` 
 
 Keep the media PVC, database, runtime secrets, administrator credentials, and backups independent of other applications. Optional Terraform/platform tooling is local to this project and never needs a sibling checkout. Its cloud roots compose local network/compute modules and retain state-migration declarations; see [Terraform layout](infra/README.md). A single host is not high availability.
 
+AWS roots support encrypted S3 remote state with native locking; [bootstrap the state bucket](infra/README.md#aws-remote-state) if you do not already have one. A separate [media root](infra/README.md#aws-media-storage) provisions private S3 media storage; uploads remain on the PVC until you complete the documented S3 cutover.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)

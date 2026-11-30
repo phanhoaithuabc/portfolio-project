@@ -30,6 +30,10 @@ updates:
     schedule:
       interval: "weekly"
   - package-ecosystem: "terraform"
+    directory: "/infra/aws-state"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "terraform"
     directory: "/infra/azure"
     schedule:
       interval: "weekly"

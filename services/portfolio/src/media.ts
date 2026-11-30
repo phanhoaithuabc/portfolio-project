@@ -8,16 +8,10 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
+import type { PortfolioMediaFile } from "@portfolio/contracts";
+export type { PortfolioMediaFile } from "@portfolio/contracts";
 
 export const MAX_PORTFOLIO_IMAGE_BYTES = 8 * 1024 * 1024;
-
-export interface PortfolioMediaFile {
-  id: string;
-  url: string;
-  type: string;
-  size: number;
-  updatedAt: string;
-}
 
 export interface PortfolioMediaUpload extends PortfolioMediaFile {
   filename: string;
@@ -76,10 +70,6 @@ export function getPortfolioImageFormat(data: Buffer) {
 }
 
 export function portfolioMediaIdFromFilename(filename: string) {
-  return mediaIdFromFilename(filename);
-}
-
-function mediaIdFromFilename(filename: string) {
   const match = filename.match(
     /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\.(png|jpg|gif|webp)$/i,
   );
@@ -114,7 +104,7 @@ export async function listPortfolioImages(
   }
   const files = await Promise.all(
     names.map(async (name): Promise<PortfolioMediaFile | null> => {
-      const id = mediaIdFromFilename(name);
+      const id = portfolioMediaIdFromFilename(name);
       if (!id) return null;
       const info = await stat(join(directory, name));
       if (!info.isFile()) return null;
@@ -165,7 +155,7 @@ export class FilePortfolioMediaStore implements PortfolioMediaStore {
   }
 
   async read(filename: string) {
-    if (!mediaIdFromFilename(filename)) return undefined;
+    if (!portfolioMediaIdFromFilename(filename)) return undefined;
     const extension = filename.slice(filename.lastIndexOf(".") + 1);
     const type = formats.find((format) => format.extension === extension)?.type;
     if (!type) return undefined;

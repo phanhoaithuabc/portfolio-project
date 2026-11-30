@@ -20,8 +20,44 @@ const descriptions = {
   "tsconfig.json": "Strict backend/shared-contract/test TypeScript settings.",
   "infra/cloud-init.yaml":
     "Ubuntu Docker, k3s, encryption-at-rest setting, Helm and kernel-limit bootstrap.",
+  "infra/aws-state/main.tf":
+    "Protected, encrypted and versioned S3 remote-state bucket bootstrap.",
+  "infra/aws-state/terraform.tfvars.example":
+    "Non-secret region and globally unique state bucket name placeholders.",
+  "infra/aws-state/tests/state.tftest.hcl":
+    "Mocked AWS tests for state bucket protections and input validation.",
+  "infra/aws-media/terraform.tfvars.example":
+    "Non-secret media bucket, existing node role and object prefix placeholders.",
   "services/portfolio/src/sqlite.ts":
     "SQLite repository, atomic content revisions and durable expiring sessions.",
+  "services/portfolio/src/app.ts":
+    "Express app composition, injected storage, middleware and final error handling.",
+  "services/portfolio/src/public-routes.ts":
+    "Public content/media routes, contact and analytics intake, and rendered pages.",
+  "services/portfolio/src/admin-session.ts":
+    "Studio sessions, login/logout, rate limits and origin/CSRF/authentication guards.",
+  "services/portfolio/src/admin-routes.ts":
+    "Protected studio content, owner tools, revisions, previews and media operations.",
+  "apps/portfolio/src/admin/AdminPage.tsx":
+    "Studio session and draft orchestration; composes focused editing and tool panels.",
+  "apps/portfolio/src/admin/Login.tsx":
+    "Studio sign-in form and its pending/error state.",
+  "apps/portfolio/src/admin/ProfileEditor.tsx":
+    "Profile, translations and project-layout editing fields.",
+  "apps/portfolio/src/admin/ProjectEditor.tsx":
+    "Project fields, publishing/access controls, translations and story blocks.",
+  "apps/portfolio/src/admin/PagesPanel.tsx":
+    "Custom-page selection, publishing, metadata and story-block editing.",
+  "apps/portfolio/src/admin/MediaPanel.tsx":
+    "Media-library display and upload/select/delete controls.",
+  "apps/portfolio/src/admin/OwnerPanels.tsx":
+    "Owner analytics, revision history and contact-inbox views.",
+  "apps/portfolio/src/public/ContactForm.tsx":
+    "Public contact submission form with pending/success/error state.",
+  "packages/contracts/src/media.ts":
+    "Shared media type and reference checks for profile, project/page blocks and translations.",
+  "tests/portfolio-client.test.ts":
+    "Browser API regression test for authenticated multipart media uploads.",
   "services/portfolio/src/import-snapshot.ts":
     "Validated transactional import of existing portfolio data into an empty database.",
   "services/portfolio/src/migrations.ts":

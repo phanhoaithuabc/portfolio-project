@@ -1,6 +1,11 @@
+import { Login } from "./Login";
+import { ProfileEditor } from "./ProfileEditor";
+import { ProjectEditor } from "./ProjectEditor";
+import { PagesPanel } from "./PagesPanel";
+import { MediaPanel } from "./MediaPanel";
+import { AnalyticsPanel, HistoryPanel, InboxPanel } from "./OwnerPanels";
 import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Activity,
@@ -13,7 +18,6 @@ import {
   Image,
   Inbox,
   LoaderCircle,
-  LockKeyhole,
   LogOut,
   Plus,
   RotateCcw,
@@ -30,7 +34,10 @@ import type {
   PortfolioProject,
   PortfolioVersion,
 } from "@portfolio/contracts";
-import { portfolioProjectSchema } from "@portfolio/contracts";
+import {
+  isPortfolioMediaReferenced,
+  portfolioProjectSchema,
+} from "@portfolio/contracts";
 import {
   api,
   ApiError,
@@ -38,134 +45,10 @@ import {
   type PortfolioMediaFile,
   type PortfolioAnalyticsRow,
 } from "../lib/api";
-import { Field } from "./Fields";
-import { SectionEditor } from "./SectionEditor";
+
 import { Modal } from "../components/Modal";
 import "./admin.css";
-function TagField({
-  label,
-  values,
-  onChange,
-}: {
-  label: string;
-  values: string[];
-  onChange: (values: string[]) => void;
-}) {
-  const [value, setValue] = useState(values.join(", "));
-  return (
-    <div className="editor-field field-wide">
-      <label>
-        {label}
-        <textarea
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          onBlur={() =>
-            onChange([
-              ...new Set(
-                value
-                  .split(",")
-                  .map((item) => item.trim())
-                  .filter(Boolean),
-              ),
-            ])
-          }
-          rows={2}
-        />
-      </label>
-    </div>
-  );
-}
-function Login({
-  session,
-  onLogin,
-}: {
-  session: AdminSession;
-  onLogin: (session: AdminSession) => Promise<void>;
-}) {
-  const [error, setError] = useState("");
-  const [pending, setPending] = useState(false);
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setPending(true);
-    setError("");
-    const form = new FormData(event.currentTarget);
-    try {
-      await onLogin(
-        await api.login(
-          String(form.get("username")),
-          String(form.get("password")),
-          session.csrf,
-        ),
-      );
-    } catch (problem) {
-      setError(
-        problem instanceof Error ? problem.message : "Unable to sign in.",
-      );
-    } finally {
-      setPending(false);
-    }
-  }
-  return (
-    <main className="login-page">
-      <a className="login-back" href="/">
-        <ArrowLeft size={16} /> Back to portfolio
-      </a>
-      <div className="login-box">
-        <span className="login-icon">
-          <LockKeyhole size={24} />
-        </span>
-        <span className="section-index">PORTFOLIO STUDIO</span>
-        <h1>
-          A little space
-          <br />
-          for your next big thing<span className="accent">.</span>
-        </h1>
-        <p>Welcome back.</p>
-        <form onSubmit={submit}>
-          <label>
-            Username
-            <input
-              name="username"
-              autoComplete="username"
-              required
-              disabled={pending}
-            />
-          </label>
-          <label>
-            Password
-            <input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-              maxLength={72}
-              disabled={pending}
-            />
-          </label>
-          {session.configured === false && (
-            <div className="admin-error">Admin sign-in is not configured.</div>
-          )}
-          {error && (
-            <div className="admin-error" role="alert">
-              {error}
-            </div>
-          )}
-          <button
-            className="button primary"
-            disabled={pending || session.configured === false}
-          >
-            {pending ? <LoaderCircle size={17} className="spin" /> : null}
-            {pending ? "Signing in..." : "Sign in"}
-            <ArrowRight size={17} />
-          </button>
-        </form>
-        <span className="login-security">
-          <LockKeyhole size={12} /> Private workspace
-        </span>
-      </div>
-    </main>
-  );
-}
+
 export default function AdminPage() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [draft, setDraft] = useState<PortfolioContent | null>(null);
@@ -215,8 +98,15 @@ export default function AdminPage() {
       .then((result) => {
         if (active) setProjectPasswordExists(result.configured);
       })
-      .catch(() => {
-        if (active) setProjectPasswordExists(false);
+      .catch((problem) => {
+        if (active) {
+          setProjectPasswordExists(false);
+          setError(
+            problem instanceof Error
+              ? problem.message
+              : "Unable to check the project password.",
+          );
+        }
       });
     return () => {
       active = false;
@@ -234,6 +124,18 @@ export default function AdminPage() {
     setContacts(nextContacts);
     setMedia(nextMedia);
     setAnalytics(nextAnalytics);
+  }
+  async function refreshOwnerTools() {
+    setError("");
+    try {
+      await loadOwnerTools();
+    } catch (problem) {
+      setError(
+        problem instanceof Error
+          ? problem.message
+          : "Unable to refresh studio tools.",
+      );
+    }
   }
   useEffect(() => {
     document.title = "Portfolio Studio | Phan Hoai Thu";
@@ -342,10 +244,9 @@ export default function AdminPage() {
         : current,
     );
   }
-  function updateProfileTranslation(
-    key: keyof NonNullable<PortfolioProfile["translations"]>["vi"],
-    value: string,
-  ) {
+  function updateProfileTranslation<
+    Key extends keyof NonNullable<PortfolioProfile["translations"]>["vi"],
+  >(key: Key, value: NonNullable<PortfolioProfile["translations"]>["vi"][Key]) {
     setDraft((current) =>
       current
         ? {
@@ -480,31 +381,7 @@ export default function AdminPage() {
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  function updateProjectSections(sections: PortfolioProject["sections"]) {
-    updateProject("sections", sections);
-  }
-  function updateProjectBlockTranslation(
-    sections: NonNullable<PortfolioProject["translations"]>["vi"]["sections"],
-  ) {
-    setDraft((current) =>
-      current
-        ? {
-            ...current,
-            projects: current.projects.map((item) =>
-              item.id === selectedId
-                ? {
-                    ...item,
-                    translations: {
-                      ...item.translations,
-                      vi: { ...item.translations?.vi, sections },
-                    },
-                  }
-                : item,
-            ),
-          }
-        : current,
-    );
-  }
+
   function addPage() {
     if (!isOwner) return;
     const id = crypto.randomUUID();
@@ -565,14 +442,7 @@ export default function AdminPage() {
         : current,
     );
   }
-  function updatePageBlockTranslation(
-    sections: NonNullable<PortfolioPage["translations"]>["vi"]["sections"],
-  ) {
-    updatePage("translations", {
-      ...page?.translations,
-      vi: { ...page?.translations?.vi, sections },
-    });
-  }
+
   function deletePage() {
     if (!page || !window.confirm(`Delete ${page.title}?`)) return;
     setDraft((current) =>
@@ -687,11 +557,11 @@ export default function AdminPage() {
   async function uploadMedia(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
-    if (!file) return;
+    if (!file || !session) return;
     setMediaBusy(true);
     setError("");
     try {
-      const uploaded = await api.uploadMedia(file);
+      const uploaded = await api.uploadMedia(file, session.csrf);
       setMedia((current) => [uploaded, ...current]);
       setNotice("Image uploaded");
     } catch (problem) {
@@ -726,13 +596,7 @@ export default function AdminPage() {
   }
   async function deleteMedia(file: PortfolioMediaFile) {
     if (!session || !window.confirm(`Delete ${file.id}?`)) return;
-    const referenced =
-      draft?.profile.heroImage === file.url ||
-      draft?.profile.ogImage === file.url ||
-      draft?.projects.some(
-        (item) => item.coverImage === file.url || item.ogImage === file.url,
-      );
-    if (referenced) {
+    if (draft && isPortfolioMediaReferenced(draft, file.url)) {
       setError(
         "This image is used by the current draft. Replace it before deleting.",
       );
@@ -794,74 +658,7 @@ export default function AdminPage() {
   if (!draft) return <div className="page-loading">Loading content...</div>;
   const project = draft.projects.find((item) => item.id === selectedId);
   const page = (draft.pages ?? []).find((item) => item.id === selectedPageId);
-  const profileFields: {
-    key: Exclude<keyof PortfolioProfile, "skills" | "translations">;
-    label: string;
-    multiline?: boolean;
-    type?: string;
-    required?: boolean;
-  }[] = [
-    { key: "name", label: "Full name", required: true },
-    { key: "role", label: "Role / focus", required: true },
-    { key: "headline", label: "Headline", required: true },
-    { key: "location", label: "Location" },
-    { key: "intro", label: "Introduction", multiline: true, required: true },
-    { key: "about", label: "About", multiline: true, required: true },
-    { key: "heroImage", label: "Hero image URL" },
-    { key: "email", label: "Contact email", type: "email" },
-    { key: "githubUrl", label: "GitHub URL" },
-    { key: "linkedinUrl", label: "LinkedIn URL" },
-    { key: "resumeUrl", label: "Resume URL" },
-    { key: "seoTitle", label: "Search title" },
-    { key: "seoDescription", label: "Search description", multiline: true },
-    { key: "ogImage", label: "Social preview image URL" },
-    { key: "heroImageAlt", label: "Hero image alt text" },
-    { key: "contactHeading", label: "Contact heading", required: true },
-    {
-      key: "contactText",
-      label: "Contact text",
-      multiline: true,
-      required: true,
-    },
-  ];
-  const projectFields: {
-    key:
-      | "title"
-      | "slug"
-      | "category"
-      | "year"
-      | "summary"
-      | "description"
-      | "coverImage"
-      | "liveUrl"
-      | "repositoryUrl"
-      | "seoTitle"
-      | "seoDescription"
-      | "ogImage"
-      | "coverImageAlt";
-    label: string;
-    multiline?: boolean;
-    required?: boolean;
-  }[] = [
-    { key: "title", label: "Project name", required: true },
-    { key: "slug", label: "Slug", required: true },
-    { key: "category", label: "Category", required: true },
-    { key: "year", label: "Year", required: true },
-    { key: "summary", label: "Summary", multiline: true, required: true },
-    {
-      key: "description",
-      label: "Case study",
-      multiline: true,
-      required: true,
-    },
-    { key: "coverImage", label: "Cover image URL" },
-    { key: "coverImageAlt", label: "Cover image alt text" },
-    { key: "liveUrl", label: "Live project URL" },
-    { key: "repositoryUrl", label: "Repository URL" },
-    { key: "seoTitle", label: "Search title" },
-    { key: "seoDescription", label: "Search description", multiline: true },
-    { key: "ogImage", label: "Social preview image URL" },
-  ];
+
   return (
     <div className="studio">
       <header className="studio-header">
@@ -1126,297 +923,34 @@ export default function AdminPage() {
                 )}
               </div>
               {tab === "profile" ? (
-                <div className="editor-fields">
-                  {profileFields.map((field) => (
-                    <Field
-                      key={field.key}
-                      label={field.label}
-                      value={draft.profile[field.key] ?? ""}
-                      onChange={(value) => updateProfile(field.key, value)}
-                      multiline={field.multiline}
-                      type={field.type}
-                      required={field.required}
-                    />
-                  ))}
-                  <TagField
-                    key={draft.profile.skills.join("|")}
-                    label="Skills / technologies (comma separated)"
-                    values={draft.profile.skills}
-                    onChange={(value) => updateProfile("skills", value)}
-                  />
-                  {isOwner && (
-                    <label className="editor-field field-wide">
-                      Project presentation
-                      <select
-                        value={draft.projectLayout ?? "editorial"}
-                        onChange={(event) =>
-                          setDraft((current) =>
-                            current
-                              ? {
-                                  ...current,
-                                  projectLayout: event.target
-                                    .value as PortfolioContent["projectLayout"],
-                                }
-                              : current,
-                          )
-                        }
-                      >
-                        <option value="editorial">
-                          Editorial feature + two-column work
-                        </option>
-                        <option value="grid">Balanced project grid</option>
-                      </select>
-                    </label>
-                  )}
-                  <div className="editor-translation field-wide">
-                    <span className="small-label">VIETNAMESE PROFILE</span>
-                    <div className="editor-fields">
-                      <Field
-                        label="Role"
-                        value={draft.profile.translations?.vi?.role ?? ""}
-                        onChange={(value) =>
-                          updateProfileTranslation("role", value)
-                        }
-                      />
-                      <Field
-                        label="Headline"
-                        value={draft.profile.translations?.vi?.headline ?? ""}
-                        onChange={(value) =>
-                          updateProfileTranslation("headline", value)
-                        }
-                      />
-                      <Field
-                        label="Introduction"
-                        value={draft.profile.translations?.vi?.intro ?? ""}
-                        multiline
-                        onChange={(value) =>
-                          updateProfileTranslation("intro", value)
-                        }
-                      />
-                      <Field
-                        label="About"
-                        value={draft.profile.translations?.vi?.about ?? ""}
-                        multiline
-                        onChange={(value) =>
-                          updateProfileTranslation("about", value)
-                        }
-                      />
-                      <Field
-                        label="Contact heading"
-                        value={
-                          draft.profile.translations?.vi?.contactHeading ?? ""
-                        }
-                        onChange={(value) =>
-                          updateProfileTranslation("contactHeading", value)
-                        }
-                      />
-                      <Field
-                        label="Contact text"
-                        value={
-                          draft.profile.translations?.vi?.contactText ?? ""
-                        }
-                        multiline
-                        onChange={(value) =>
-                          updateProfileTranslation("contactText", value)
-                        }
-                      />
-                    </div>
-                  </div>
-                </div>
+                <ProfileEditor
+                  profile={draft.profile}
+                  projectLayout={draft.projectLayout}
+                  isOwner={isOwner}
+                  onChange={updateProfile}
+                  onTranslationChange={updateProfileTranslation}
+                  onProjectLayoutChange={(projectLayout) =>
+                    setDraft((current) =>
+                      current ? { ...current, projectLayout } : current,
+                    )
+                  }
+                />
               ) : project ? (
-                <>
-                  <div className="project-publishing">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={project.published}
-                        disabled={!isOwner}
-                        onChange={(event) =>
-                          updateProject("published", event.target.checked)
-                        }
-                      />{" "}
-                      Published
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={project.featured}
-                        disabled={!isOwner}
-                        onChange={(event) =>
-                          updateProject("featured", event.target.checked)
-                        }
-                      />{" "}
-                      Featured
-                    </label>
-                    <label className="order-input">
-                      Order{" "}
-                      <input
-                        aria-label="Project sort order"
-                        type="number"
-                        min={0}
-                        max={1000}
-                        disabled={!isOwner}
-                        value={project.sortOrder}
-                        onChange={(event) =>
-                          updateProject("sortOrder", Number(event.target.value))
-                        }
-                      />
-                    </label>
-                    <a
-                      className="text-button preview-project"
-                      href={`/api/admin/preview/${encodeURIComponent(project.slug)}?lang=en`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Eye size={15} /> Preview draft
-                    </a>
-                  </div>
-                  <div className="editor-fields">
-                    {projectFields.map((field) => (
-                      <Field
-                        key={`${project.id}:${field.key}`}
-                        label={field.label}
-                        value={project[field.key] ?? ""}
-                        onChange={(value) => updateProject(field.key, value)}
-                        multiline={field.multiline}
-                        required={field.required}
-                      />
-                    ))}
-                    <TagField
-                      key={`${project.id}:${project.tags.join("|")}`}
-                      label="Technologies (comma separated)"
-                      values={project.tags}
-                      onChange={(value) => updateProject("tags", value)}
-                    />
-                    <div className="editor-translation field-wide">
-                      <span className="small-label">VIETNAMESE PROJECT</span>
-                      <div className="editor-fields">
-                        <Field
-                          label="Title"
-                          value={project.translations?.vi?.title ?? ""}
-                          onChange={(value) =>
-                            updateProjectTranslation("title", value)
-                          }
-                        />
-                        <Field
-                          label="Category"
-                          value={project.translations?.vi?.category ?? ""}
-                          onChange={(value) =>
-                            updateProjectTranslation("category", value)
-                          }
-                        />
-                        <Field
-                          label="Summary"
-                          value={project.translations?.vi?.summary ?? ""}
-                          multiline
-                          onChange={(value) =>
-                            updateProjectTranslation("summary", value)
-                          }
-                        />
-                        <Field
-                          label="Case study"
-                          value={project.translations?.vi?.description ?? ""}
-                          multiline
-                          onChange={(value) =>
-                            updateProjectTranslation("description", value)
-                          }
-                        />
-                        <Field
-                          label="Technologies (comma separated)"
-                          value={
-                            project.translations?.vi?.tags?.join(", ") ?? ""
-                          }
-                          onChange={(value) =>
-                            updateProjectTranslation(
-                              "tags",
-                              value
-                                .split(",")
-                                .map((tag) => tag.trim())
-                                .filter(Boolean),
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
-                    <label className="editor-field field-wide">
-                      Project visibility
-                      <select
-                        disabled={!isOwner}
-                        value={project.visibility ?? "public"}
-                        onChange={(event) =>
-                          updateProject(
-                            "visibility",
-                            event.target
-                              .value as PortfolioProject["visibility"],
-                          )
-                        }
-                      >
-                        <option value="public">Public and listed</option>
-                        <option value="unlisted">
-                          Unlisted, direct link only
-                        </option>
-                        <option value="password">Password protected</option>
-                      </select>
-                    </label>
-                    {project.visibility === "password" && (
-                      <div className="private-project-controls field-wide">
-                        <label>
-                          New private-project password
-                          <input
-                            type="password"
-                            autoComplete="new-password"
-                            minLength={12}
-                            maxLength={128}
-                            value={projectPassword}
-                            onChange={(event) =>
-                              setProjectPassword(event.target.value)
-                            }
-                          />
-                        </label>
-                        <button
-                          type="button"
-                          className="button secondary"
-                          disabled={!projectPassword.trim() || pending}
-                          onClick={() => void saveProjectPassword()}
-                        >
-                          {projectPasswordExists
-                            ? "Change password"
-                            : "Set password"}
-                        </button>
-                        {projectPasswordExists && (
-                          <button
-                            type="button"
-                            className="text-button danger"
-                            disabled={pending}
-                            onClick={() => void removeProjectPassword()}
-                          >
-                            Remove password
-                          </button>
-                        )}
-                        <span className="field-help">
-                          Passwords are stored as a hash, never in exported
-                          portfolio content.
-                        </span>
-                      </div>
-                    )}
-                    <SectionEditor
-                      sections={project.sections ?? []}
-                      translations={project.translations?.vi?.sections ?? []}
-                      media={media}
-                      onChange={updateProjectSections}
-                      onTranslationsChange={updateProjectBlockTranslation}
-                    />
-                  </div>
-                  {project.coverImage && (
-                    <div className="editor-cover-preview">
-                      <span className="small-label">COVER PREVIEW</span>
-                      <img
-                        src={project.coverImage}
-                        alt={`${project.title} cover preview`}
-                      />
-                    </div>
-                  )}
-                </>
+                <ProjectEditor
+                  project={project}
+                  media={media}
+                  pending={pending}
+                  isOwner={isOwner}
+                  onChange={updateProject}
+                  onTranslationChange={updateProjectTranslation}
+                  password={{
+                    value: projectPassword,
+                    configured: projectPasswordExists,
+                    onChange: setProjectPassword,
+                    onSave: saveProjectPassword,
+                    onRemove: removeProjectPassword,
+                  }}
+                />
               ) : (
                 <div className="editor-empty">
                   <FolderKanban size={38} />
@@ -1435,413 +969,42 @@ export default function AdminPage() {
         </main>
       )}
       {tab === "pages" && isOwner && (
-        <main className="studio-content project-editor-layout">
-          <aside className="project-sidebar">
-            <div className="sidebar-heading">
-              <span>YOUR PAGES</span>
-              <button
-                className="icon-button"
-                title="New page"
-                aria-label="New page"
-                onClick={addPage}
-              >
-                <Plus size={19} />
-              </button>
-            </div>
-            <div className="admin-project-list">
-              {(draft.pages ?? []).map((item) => (
-                <button
-                  key={item.id}
-                  className={selectedPageId === item.id ? "selected" : ""}
-                  onClick={() => setSelectedPageId(item.id)}
-                >
-                  <span className="mini-cover">
-                    <FolderKanban size={18} />
-                  </span>
-                  <span>
-                    <strong>{item.title}</strong>
-                    <small>
-                      <span
-                        className={`status-dot ${item.published ? "published" : ""}`}
-                      />
-                      {item.published ? "Published" : "Draft"}
-                    </small>
-                  </span>
-                  <ArrowRight size={15} />
-                </button>
-              ))}
-            </div>
-            <button
-              className="button secondary add-project-button"
-              onClick={addPage}
-            >
-              <Plus size={16} /> New page
-            </button>
-          </aside>
-          <form id="content-editor" className="content-editor" onSubmit={save}>
-            <fieldset disabled={pending}>
-              {page ? (
-                <>
-                  <div className="editor-section-heading">
-                    <div>
-                      <span className="section-index">CUSTOM PAGE</span>
-                      <h1>{page.title}</h1>
-                    </div>
-                    <button
-                      type="button"
-                      className="icon-button delete-button"
-                      title="Delete page"
-                      aria-label="Delete page"
-                      onClick={deletePage}
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                  <div className="project-publishing">
-                    <label>
-                      <input
-                        type="checkbox"
-                        checked={page.published}
-                        onChange={(event) =>
-                          updatePage("published", event.target.checked)
-                        }
-                      />{" "}
-                      Published
-                    </label>
-                    <label className="order-input">
-                      Order{" "}
-                      <input
-                        aria-label="Page sort order"
-                        type="number"
-                        min={0}
-                        max={1000}
-                        value={page.sortOrder}
-                        onChange={(event) =>
-                          updatePage("sortOrder", Number(event.target.value))
-                        }
-                      />
-                    </label>
-                    <a
-                      className="text-button preview-project"
-                      href={`/api/admin/preview-page/${encodeURIComponent(page.slug)}?lang=en`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Eye size={15} /> Preview page
-                    </a>
-                  </div>
-                  <div className="editor-fields">
-                    <Field
-                      label="Page title"
-                      value={page.title}
-                      required
-                      onChange={(value) => updatePage("title", value)}
-                    />
-                    <Field
-                      label="Navigation label"
-                      value={page.navLabel}
-                      required
-                      onChange={(value) => updatePage("navLabel", value)}
-                    />
-                    <Field
-                      label="URL slug"
-                      value={page.slug}
-                      required
-                      onChange={(value) => updatePage("slug", value)}
-                    />
-                    <Field
-                      label="Short introduction"
-                      value={page.summary}
-                      multiline
-                      onChange={(value) => updatePage("summary", value)}
-                    />
-                    <Field
-                      label="Search title"
-                      value={page.seoTitle ?? ""}
-                      onChange={(value) => updatePage("seoTitle", value)}
-                    />
-                    <Field
-                      label="Search description"
-                      value={page.seoDescription ?? ""}
-                      multiline
-                      onChange={(value) => updatePage("seoDescription", value)}
-                    />
-                    <Field
-                      label="Social preview image URL"
-                      value={page.ogImage ?? ""}
-                      onChange={(value) => updatePage("ogImage", value)}
-                    />
-                    <SectionEditor
-                      sections={page.sections}
-                      translations={page.translations?.vi?.sections ?? []}
-                      media={media}
-                      onChange={(sections) => updatePage("sections", sections)}
-                      onTranslationsChange={updatePageBlockTranslation}
-                    />
-                    <div className="editor-translation field-wide">
-                      <span className="small-label">VIETNAMESE PAGE</span>
-                      <div className="editor-fields">
-                        <Field
-                          label="Title"
-                          value={page.translations?.vi?.title ?? ""}
-                          onChange={(value) =>
-                            updatePageTranslation("title", value)
-                          }
-                        />
-                        <Field
-                          label="Navigation label"
-                          value={page.translations?.vi?.navLabel ?? ""}
-                          onChange={(value) =>
-                            updatePageTranslation("navLabel", value)
-                          }
-                        />
-                        <Field
-                          label="Summary"
-                          value={page.translations?.vi?.summary ?? ""}
-                          multiline
-                          onChange={(value) =>
-                            updatePageTranslation("summary", value)
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="editor-empty">
-                  <FolderKanban size={38} />
-                  <h2>Create a page for your work.</h2>
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={addPage}
-                  >
-                    <Plus size={16} /> New page
-                  </button>
-                </div>
-              )}
-            </fieldset>
-          </form>
-        </main>
+        <PagesPanel
+          pages={draft.pages ?? []}
+          selectedPageId={selectedPageId}
+          media={media}
+          pending={pending}
+          onSelectPage={setSelectedPageId}
+          onAddPage={addPage}
+          onDeletePage={deletePage}
+          onSave={save}
+          onChange={updatePage}
+          onTranslationChange={updatePageTranslation}
+        />
       )}
       {tab === "media" && (
-        <main className="studio-content studio-panel">
-          <div className="editor-section-heading">
-            <div>
-              <span className="section-index">ASSET LIBRARY</span>
-              <h1>Media</h1>
-            </div>
-            <label className="button primary media-upload">
-              <Upload size={16} /> {mediaBusy ? "Uploading..." : "Upload image"}
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/gif,image/webp"
-                disabled={mediaBusy}
-                onChange={(event) => void uploadMedia(event)}
-              />
-            </label>
-          </div>
-          <p className="studio-help">
-            PNG, JPEG, GIF, or WebP up to 8 MiB. Images are stored with random
-            filenames and are not executable.
-          </p>
-          <div className="media-grid">
-            {media.map((file) => (
-              <article className="media-card" key={file.id}>
-                <img src={file.url} alt="Uploaded portfolio asset" />
-                <small>
-                  {file.type} · {(file.size / 1024).toFixed(0)} KB
-                </small>
-                <code>{file.url}</code>
-                <div className="media-actions">
-                  <button
-                    className="button secondary"
-                    onClick={() => useMedia(file.url, "heroImage")}
-                  >
-                    Use for hero
-                  </button>
-                  <button
-                    className="button secondary"
-                    onClick={() => useMedia(file.url, "ogImage")}
-                  >
-                    Use for sharing
-                  </button>
-                  {project && (
-                    <button
-                      className="button secondary"
-                      onClick={() => useMedia(file.url, "coverImage")}
-                    >
-                      Use for project
-                    </button>
-                  )}
-                  {isOwner && (
-                    <button
-                      className="icon-button"
-                      title="Delete image"
-                      aria-label="Delete image"
-                      onClick={() => void deleteMedia(file)}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-          {!media.length && (
-            <div className="editor-empty">
-              <Image size={34} />
-              <p>No uploaded images yet.</p>
-            </div>
-          )}
-        </main>
+        <MediaPanel
+          media={media}
+          busy={mediaBusy}
+          isOwner={isOwner}
+          hasSelectedProject={Boolean(project)}
+          onUpload={uploadMedia}
+          onUse={useMedia}
+          onDelete={deleteMedia}
+        />
       )}
       {tab === "analytics" && isOwner && (
-        <main className="studio-content studio-panel analytics-panel">
-          <div className="editor-section-heading">
-            <div>
-              <span className="section-index">AGGREGATE SITE ACTIVITY</span>
-              <h1>Analytics</h1>
-            </div>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => void loadOwnerTools()}
-            >
-              <Activity size={15} /> Refresh
-            </button>
-          </div>
-          <p className="analytics-privacy">
-            Privacy-first totals only. No cookies, IP addresses, visitor IDs,
-            user agents, or full referrer URLs are stored. Events are retained
-            for 400 days.
-          </p>
-          <div className="analytics-summary">
-            {(["view", "outbound", "contact"] as const).map((event) => (
-              <article key={event}>
-                <span>
-                  {event === "view"
-                    ? "Page views"
-                    : event === "outbound"
-                      ? "Outbound clicks"
-                      : "Contact submissions"}
-                </span>
-                <strong>
-                  {analytics
-                    .filter((row) => row.event === event)
-                    .reduce((sum, row) => sum + row.count, 0)
-                    .toLocaleString()}
-                </strong>
-              </article>
-            ))}
-          </div>
-          <div className="analytics-table-wrap">
-            <table className="analytics-table">
-              <thead>
-                <tr>
-                  <th>Date (UTC)</th>
-                  <th>Page</th>
-                  <th>Event</th>
-                  <th>Referrer host</th>
-                  <th>Count</th>
-                </tr>
-              </thead>
-              <tbody>
-                {analytics.map((row, index) => (
-                  <tr
-                    key={`${row.day}-${row.page}-${row.event}-${row.referrerHost}-${index}`}
-                  >
-                    <td>{row.day}</td>
-                    <td>{row.page}</td>
-                    <td>{row.event}</td>
-                    <td>{row.referrerHost || "Direct / unknown"}</td>
-                    <td>{row.count}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!analytics.length && <p>No activity recorded yet.</p>}
-          </div>
-        </main>
+        <AnalyticsPanel analytics={analytics} onRefresh={refreshOwnerTools} />
       )}
       {tab === "history" && isOwner && (
-        <main className="studio-content studio-panel">
-          <div className="editor-section-heading">
-            <div>
-              <span className="section-index">CONTENT SNAPSHOTS</span>
-              <h1>Version history</h1>
-            </div>
-          </div>
-          <p className="studio-help">
-            Every successful save keeps a snapshot. Restoring creates a new
-            revision and keeps the current content in history.
-          </p>
-          <div className="history-list">
-            {versions.map((version) => (
-              <article className="history-row" key={version.revision}>
-                <div>
-                  <strong>Revision {version.revision}</strong>
-                  <small>{new Date(version.createdAt).toLocaleString()}</small>
-                </div>
-                <button
-                  className="button secondary"
-                  disabled={pending}
-                  onClick={() => void restoreVersion(version.revision)}
-                >
-                  Restore
-                </button>
-              </article>
-            ))}
-          </div>
-          {!versions.length && (
-            <div className="editor-empty">
-              <History size={34} />
-              <p>No saved versions yet.</p>
-            </div>
-          )}
-        </main>
+        <HistoryPanel
+          versions={versions}
+          pending={pending}
+          onRestore={restoreVersion}
+        />
       )}
       {tab === "inbox" && isOwner && (
-        <main className="studio-content studio-panel">
-          <div className="editor-section-heading">
-            <div>
-              <span className="section-index">CONTACT SUBMISSIONS</span>
-              <h1>Inbox</h1>
-            </div>
-          </div>
-          <div className="contact-inbox">
-            {contacts.map((message) => (
-              <article className="contact-message" key={message.id}>
-                <div className="contact-message-header">
-                  <div>
-                    <strong>{message.name}</strong>
-                    <a href={`mailto:${message.email}`}>{message.email}</a>
-                  </div>
-                  <span className={`contact-status ${message.status}`}>
-                    {message.status}
-                  </span>
-                </div>
-                <small>{new Date(message.createdAt).toLocaleString()}</small>
-                {message.subject && <h2>{message.subject}</h2>}
-                <p>{message.message}</p>
-                {message.status !== "archived" && (
-                  <button
-                    className="button secondary"
-                    onClick={() => void updateContact(message)}
-                  >
-                    {message.status === "new" ? "Mark read" : "Archive"}
-                  </button>
-                )}
-              </article>
-            ))}
-          </div>
-          {!contacts.length && (
-            <div className="editor-empty">
-              <Inbox size={34} />
-              <p>No messages yet.</p>
-            </div>
-          )}
-        </main>
+        <InboxPanel contacts={contacts} onUpdateContact={updateContact} />
       )}
       {deleteId && (
         <Modal title="Delete project?" onClose={() => setDeleteId(null)}>

@@ -176,6 +176,19 @@ test("portfolio admin authentication, CSRF, draft filtering and revision conflic
       ).status,
       400,
     );
+    const missingProjectId = randomUUID();
+    assert.equal(
+      (
+        await call(`/api/admin/projects/${missingProjectId}/password`, "PUT", {
+          password: "password-for-missing-project",
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      await repository.projectPasswordHash(missingProjectId),
+      undefined,
+    );
     assert.equal(
       (
         await call(`/api/admin/projects/${privateProjectId}/password`, "PUT", {
@@ -319,6 +332,46 @@ test("portfolio admin authentication, CSRF, draft filtering and revision conflic
     assert.equal(
       (await call(`/api/admin/media/${mediaFile.id}`, "DELETE")).status,
       409,
+    );
+    repository.content.profile.heroImage = "";
+    const imageBlock = {
+      id: randomUUID(),
+      type: "image" as const,
+      heading: "",
+      body: "",
+      image: mediaFile.url,
+      imageAlt: "",
+      caption: "",
+    };
+    repository.content.pages![0].sections.push(imageBlock);
+    assert.equal(
+      (await call(`/api/admin/media/${mediaFile.id}`, "DELETE")).status,
+      409,
+      "Images referenced by custom-page story blocks must not be deleted",
+    );
+    repository.content.pages![0].sections.pop();
+    repository.content.projects[0].translations = {
+      vi: {
+        sections: [
+          {
+            id: imageBlock.id,
+            images: [
+              { id: randomUUID(), url: mediaFile.url, alt: "", caption: "" },
+            ],
+          },
+        ],
+      },
+    };
+    assert.equal(
+      (await call(`/api/admin/media/${mediaFile.id}`, "DELETE")).status,
+      409,
+      "Images referenced by translated galleries must not be deleted",
+    );
+    delete repository.content.projects[0].translations;
+    assert.equal(
+      (await call(`/api/admin/media/${mediaFile.id}`, "DELETE")).status,
+      204,
+      "Unreferenced media must remain deletable",
     );
     const submitted = await call("/api/contact", "POST", {
       name: "Portfolio Visitor",
@@ -492,7 +545,14 @@ test("portfolio editors may edit and preview drafts but cannot publish or use ow
       (await call("/api/admin/content", "PUT", updated)).status,
       403,
     );
-    assert.equal((await call("/api/admin/history")).status, 403);
+    for (const endpoint of [
+      "history",
+      "analytics",
+      "contact-messages",
+      "export",
+    ]) {
+      assert.equal((await call(`/api/admin/${endpoint}`)).status, 403);
+    }
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));

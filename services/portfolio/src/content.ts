@@ -4,6 +4,12 @@ import type {
   PortfolioContactStatus,
   PortfolioContent,
   PortfolioVersion,
+  PortfolioAnalyticsInput,
+  PortfolioAnalyticsRow,
+} from "@portfolio/contracts";
+export type {
+  PortfolioAnalyticsInput,
+  PortfolioAnalyticsRow,
 } from "@portfolio/contracts";
 export const initialContent: PortfolioContent = {
   revision: 0,
@@ -104,15 +110,6 @@ export const initialContent: PortfolioContent = {
       },
     },
   ],
-};
-export type PortfolioAnalyticsInput = {
-  page: string;
-  event: "view" | "outbound" | "contact";
-  referrerHost: string;
-};
-export type PortfolioAnalyticsRow = PortfolioAnalyticsInput & {
-  day: string;
-  count: number;
 };
 export interface PortfolioRepository {
   ready(): Promise<void>;

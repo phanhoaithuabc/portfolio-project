@@ -1,0 +1,5 @@
+region         = "us-east-1"
+environment    = "lab"
+bucket_name    = "REPLACE_WITH_GLOBALLY_UNIQUE_MEDIA_BUCKET"
+node_role_name = "REPLACE_WITH_EXISTING_NODE_ROLE_NAME"
+object_prefix  = "portfolio-media"

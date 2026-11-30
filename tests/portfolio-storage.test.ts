@@ -3,6 +3,12 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { randomUUID } from "node:crypto";
+import {
+  isPortfolioMediaReferenced,
+  portfolioBlockSchema,
+} from "@portfolio/contracts";
+import { initialContent } from "../services/portfolio/src/content.ts";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -18,6 +24,22 @@ import {
   savePortfolioImage,
 } from "../services/portfolio/src/media.ts";
 import { S3PortfolioMediaStore } from "../services/portfolio/src/s3-media.ts";
+test("media references include gallery URLs with query strings without matching unrelated text", () => {
+  const content = structuredClone(initialContent);
+  const url = `/media/${randomUUID()}.png`;
+  content.projects[0].sections = [
+    portfolioBlockSchema.parse({
+      id: randomUUID(),
+      type: "gallery",
+      images: [{ id: randomUUID(), url: `${url}?version=2#preview` }],
+    }),
+  ];
+  assert.equal(isPortfolioMediaReferenced(content, url), true);
+  content.projects[0].sections[0].images![0].url = `${url}.other`;
+  content.profile.about = `A paragraph that mentions ${url} without embedding it.`;
+  assert.equal(isPortfolioMediaReferenced(content, url), false);
+});
+
 test("explicit local portfolio preview persists content and serializes revision writes", async () => {
   const directory = await mkdtemp(join(tmpdir(), "portfolio-test-"));
   try {

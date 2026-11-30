@@ -229,3 +229,12 @@ export type PortfolioVersion = {
   revision: number;
   createdAt: string;
 };
+export type PortfolioAnalyticsInput = {
+  page: string;
+  event: "view" | "outbound" | "contact";
+  referrerHost: string;
+};
+export type PortfolioAnalyticsRow = PortfolioAnalyticsInput & {
+  day: string;
+  count: number;
+};

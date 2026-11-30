@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 export function Field({
   label,
   value,
@@ -35,6 +35,40 @@ export function Field({
           required={required}
         />
       )}
+    </div>
+  );
+}
+
+export function TagField({
+  label,
+  values,
+  onChange,
+}: {
+  label: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+}) {
+  const [value, setValue] = useState(values.join(", "));
+  return (
+    <div className="editor-field field-wide">
+      <label>
+        {label}
+        <textarea
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          onBlur={() =>
+            onChange([
+              ...new Set(
+                value
+                  .split(",")
+                  .map((item) => item.trim())
+                  .filter(Boolean),
+              ),
+            ])
+          }
+          rows={2}
+        />
+      </label>
     </div>
   );
 }
